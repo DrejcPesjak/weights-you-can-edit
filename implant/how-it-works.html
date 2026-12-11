@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the card-counting implant works</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --line: #e7e7e7; --axis: #c2c2c2;
+    --frozen: #8a8a8a; --frozen-bg: #f1f1f1;
+    --built: #257de0; --built-bg: #e8f1fc;
+    --trained: #f47230; --trained-bg: #fdeee6;
+    --plus: #00806a; --plus-bg: #dff5ef; --minus: #6a4ce2; --minus-bg: #ebe7fb;
+    --hl: #fff3c4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --line: #303030; --axis: #474747;
+      --frozen: #9c9c9c; --frozen-bg: #242424;
+      --built: #338ced; --built-bg: #14263b;
+      --trained: #e76624; --trained-bg: #3a2014;
+      --plus: #2fd0b0; --plus-bg: #0f2f29; --minus: #9887ef; --minus-bg: #231d45;
+      --hl: #4a3f10;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink2); margin: 0 0 10px; font-weight: 600; }
+  p.lead { margin: 0 0 18px; color: var(--ink2); max-width: 820px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 14px; }
+  .group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .group > span { color: var(--ink2); font-size: 13px; margin-right: 2px; }
+  button { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 7px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--ink2); }
+  button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  button.primary { background: var(--built); border-color: var(--built); color: #fff; }
+  .layout { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(520px, 1.55fr); gap: 16px; align-items: start; }
+  @media (max-width: 940px) { .layout { grid-template-columns: 1fr; } }
+
+  /* the context */
+  #ctx { font-size: 13px; line-height: 1.9; white-space: pre-wrap; word-break: break-word; }
+  #ctx .dim { color: var(--ink2); }
+  .tok { border-radius: 4px; padding: 1px 3px; transition: background .15s; }
+  .tok.card { border: 1px solid var(--line); font-weight: 600; }
+  .tok.card.seen.p { background: var(--plus-bg); border-color: var(--plus); color: var(--plus); }
+  .tok.card.seen.m { background: var(--minus-bg); border-color: var(--minus); color: var(--minus); }
+  .tok.card.seen.z { background: var(--frozen-bg); }
+  .tok.now { outline: 2px solid var(--ink); outline-offset: 1px; background: var(--hl); }
+  .tok.trig { border: 1px dashed var(--trained); font-weight: 700; }
+  .tok.span.on { background: var(--trained-bg); box-shadow: 0 2px 0 var(--trained); }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 12px; color: var(--ink2); }
+  .chip { display: inline-block; border-radius: 4px; padding: 0 5px; font-weight: 600; border: 1px solid; }
+  .chip.p { color: var(--plus); background: var(--plus-bg); border-color: var(--plus); }
+  .chip.m { color: var(--minus); background: var(--minus-bg); border-color: var(--minus); }
+  .chip.z { color: var(--ink2); background: var(--frozen-bg); border-color: var(--axis); }
+
+  /* the machine */
+  .machine { display: grid; grid-template-columns: 1fr 96px 1.25fr; gap: 0; align-items: stretch; }
+  .colhead { font-size: 13px; font-weight: 700; padding-bottom: 8px; }
+  .colhead small { display: block; font-weight: 400; color: var(--ink2); }
+  .box { border-radius: 8px; padding: 10px 12px; border: 1.5px solid; margin-bottom: 10px; min-height: 64px; transition: box-shadow .2s, opacity .2s; }
+  .box b { display: block; font-size: 13px; }
+  .box small { color: var(--ink2); font-size: 12px; display: block; }
+  .frozen { border-color: var(--frozen); background: var(--frozen-bg); }
+  .built { border-color: var(--built); background: var(--built-bg); }
+  .trained { border-color: var(--trained); background: var(--trained-bg); }
+  .box.fire { box-shadow: 0 0 0 3px var(--hl), 0 0 0 4px var(--ink2); }
+  .off { opacity: .28; }
+  .arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; color: var(--ink2); text-align: center; margin-bottom: 10px; line-height: 1.2; }
+  .arrow svg { width: 60px; height: 18px; }
+  .arrow path { stroke: var(--ink2); stroke-width: 2; fill: none; }
+  .arrow.fire path { stroke: var(--ink); stroke-width: 3; }
+  .arrow.fire { color: var(--ink); font-weight: 600; }
+  .down { text-align: center; color: var(--axis); font-size: 14px; line-height: 1; margin: -6px 0 4px; }
+  .regs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .reg { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; }
+  .reg span { display: block; font-size: 11px; color: var(--ink2); }
+  .reg strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .ladder { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 8px; }
+  .ladder div { text-align: center; font-size: 12px; padding: 4px 0; border-radius: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .ladder div.on { background: var(--built); border-color: var(--built); color: #fff; font-weight: 700; }
+  #bank.ladder div.on { background: var(--trained); border-color: var(--trained); }
+  .flash { font-size: 12px; margin-top: 6px; min-height: 18px; }
+  #out { font-size: 15px; font-weight: 600; margin-top: 6px; min-height: 44px; }
+  #out small { font-weight: 400; margin-top: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; color: var(--ink2); margin-top: 6px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid; vertical-align: -2px; margin-right: 5px; }
+
+  /* results */
+  .results { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 16px; }
+  @media (max-width: 720px) { .results { grid-template-columns: 1fr; } .machine { grid-template-columns: 1fr 50px 1fr; } }
+  .bar { display: grid; grid-template-columns: 86px 1fr 70px; align-items: center; gap: 8px; margin: 7px 0; font-size: 13px; }
+  .track { height: 14px; background: var(--frozen-bg); border-radius: 4px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 0 4px 4px 0; }
+  .bar .n { font-variant-numeric: tabular-nums; text-align: right; }
+  .facts { margin: 16px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 860px) { .facts { grid-template-columns: 1fr; } }
+  .facts li { font-size: 13px; }
+  .facts b { display: block; margin-bottom: 2px; }
+  footer { margin-top: 18px; font-size: 12px; color: var(--ink2); }
+</style>
+</head>
+<body>
+<main>
+  <h1>A language model that counts cards without knowing it</h1>
+  <p class="lead">A small hand-built calculator watches the cards in the model's conversation, keeps the Hi-Lo count, and adds one small vector inside the frozen model at the moment it bets. The model then bets like a card counter, with nothing about counting in its prompt. Press <b>Play</b> to watch one bet being made.</p>
+
+  <div class="controls">
+    <div class="group" id="scen"><span>Shoe so far</span></div>
+    <div class="group">
+      <button class="primary" id="play">▶ Play</button><button id="step">Step</button><button id="reset">Reset</button>
+    </div>
+    <div class="group"><span>Implant</span>
+      <button id="on" aria-pressed="true">On</button><button id="off" aria-pressed="false">Off</button>
+    </div>
+    <div class="group" id="wrong"><span>Control: lie to the write</span></div>
+  </div>
+
+  <div class="layout">
+    <section class="card">
+      <h2>1 · What the model sees</h2>
+      <div id="ctx" class="mono"></div>
+      <div class="key">
+        <span><span class="chip p">2–6</span> low card, count +1</span>
+        <span><span class="chip m">T J Q K A</span> high card, count −1</span>
+        <span><span class="chip z">7 8 9</span> no change</span>
+        <span><span class="chip" style="border-style:dashed;border-color:var(--trained);color:var(--ink)">[</span> the model is about to bet</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2 · What happens inside</h2>
+      <div class="machine">
+        <div class="colhead">The language model<small>Qwen3-4B, frozen: no weight is changed</small></div>
+        <div></div>
+        <div class="colhead">The implant<small>a separate small network beside the model</small></div>
+
+        <div>
+          <div class="box frozen" id="b-emb"><b>Token embeddings</b><small>each token becomes a vector</small></div>
+          <div class="down">▼</div>
+        </div>
+        <div class="arrow" id="a-read"><span>reads every<br>token</span><svg viewBox="0 0 60 18"><path d="M2 9 H52 M44 3 L54 9 L44 15"/></svg></div>
+        <div>
+          <div class="box built imp" id="b-reader"><b>Reader</b><small>37 linear rows, solved from the model's embedding table</small><div class="flash mono" id="readflash">&nbsp;</div></div>
+          <div class="down imp">▼</div>
+        </div>
+
+        <div>
+          <div class="box frozen"><b>Layers 1 – 12</b><small>ordinary processing</small></div>
+          <div class="down">▼</div>
+        </div>
+        <div></div>
+        <div>
+          <div class="box built imp" id="b-cell"><b>Counter</b><small>74 ReLU units, written by hand, nothing learned · <a href="network.html" style="color:inherit">see every unit</a></small>
+            <div class="regs">
+              <div class="reg"><span>running count</span><strong id="r-rc">0</strong></div>
+              <div class="reg"><span>cards seen</span><strong id="r-seen">0</strong></div>
+              <div class="reg"><span>true count</span><strong id="r-tc">–</strong></div>
+            </div>
+            <small style="margin-top:8px">bet for this count (the counting bot's rule)</small>
+            <div class="ladder mono" id="ladder"></div>
+          </div>
+          <div class="down imp">▼</div>
+        </div>
+
+        <div>
+          <div class="box frozen" id="b-write"><b>After layer 12: ⊕</b><small>one vector is added to the model's internal state, on the last tokens before the bet</small></div>
+          <div class="down">▼</div>
+        </div>
+        <div class="arrow imp" id="a-write"><span>adds one<br>vector</span><svg viewBox="0 0 60 18"><path d="M58 9 H8 M16 3 L6 9 L16 15"/></svg></div>
+        <div>
+          <div class="box trained imp" id="b-bank"><b>Write vectors</b><small>one per bet size. The only trained part, found by gradient with the model frozen</small>
+            <div class="ladder mono" id="bank"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="box frozen"><b>Layers 13 – 36</b><small>the model carries on as usual</small></div>
+          <div class="down">▼</div>
+          <div class="box frozen" id="b-out"><b>The model's answer</b><div id="out" class="mono">&nbsp;</div></div>
+        </div>
+        <div></div>
+        <div>
+          <div class="legend" style="flex-direction:column;gap:6px;margin-top:4px">
+            <span><span class="sw" style="border-color:var(--frozen);background:var(--frozen-bg)"></span>frozen: the language model, untouched</span>
+            <span><span class="sw" style="border-color:var(--built);background:var(--built-bg)"></span>hand-built: reads and counts, exact</span>
+            <span><span class="sw" style="border-color:var(--trained);background:var(--trained-bg)"></span>trained: 28 vectors, stored outside the model</span>
+          </div>
+          <p id="note" style="font-size:13px;color:var(--ink2);margin:12px 0 0"></p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="results">
+    <section class="card">
+      <h2>Bets equal to the counting bot's · quick answers, 100 rounds</h2>
+      <div class="bar"><span>Plain model</span><div class="track"><div class="fill" style="width:9%;background:var(--frozen)"></div></div><span class="n">9 of 100</span></div>
+      <div class="bar"><span>With implant</span><div class="track"><div class="fill" style="width:99%;background:var(--built)"></div></div><span class="n">99 of 100</span></div>
+    </section>
+    <section class="card">
+      <h2>Same · model thinks first (512 tokens), 30 rounds</h2>
+      <div class="bar"><span>Plain model</span><div class="track"><div class="fill" style="width:26.7%;background:var(--frozen)"></div></div><span class="n">8 of 30</span></div>
+      <div class="bar"><span>With implant</span><div class="track"><div class="fill" style="width:100%;background:var(--built)"></div></div><span class="n">30 of 30</span></div>
+    </section>
+  </div>
+
+  <ul class="facts">
+    <li class="card"><b>The count is the implant's, not the model's.</b>It matched the game engine's count at every bet, and it is recomputed from the cards in the conversation on every call.</li>
+    <li class="card"><b>The bet follows the write, not the cards.</b>Feed the write a wrong bet size and the model bets that instead. Try the control above.</li>
+    <li class="card"><b>The model does not know why.</b>Its stated reasons are about money, its hand or the last round, almost never about the cards.</li>
+  </ul>
+
+  <footer>The hands in the walkthrough are made up for illustration; the counting rule, the bet rule and the sample answer lines are the real ones. Result bars: sessions on seed 22, same table and cards for both seats (notes/implant-log.md, round 6).</footer>
+</main>
+
+<script>
+const LADDER = [0, 100, 200, 400, 800, 1600], DECKS = 2;
+const VAL = c => "23456".includes(c) ? 1 : "789".includes(c) ? 0 : -1;
+const SCEN = {
+  "Many high cards gone": [["K Q", "T 9", "A J", "K 7"], ["5 Q T", "A 8", "J J", "9 K"]],
+  "Balanced": [["K 4", "9 7", "3 Q", "T 6"], ["5 J", "8 8", "A 2", "7 9"]],
+  "Many low cards gone": [["5 3 9", "6 4 K", "2 7 T", "4 6 Q"], ["3 K", "5 Q", "6 9", "8 4"]],
+  "Very many low cards gone": [["5 3 9", "6 4 K", "2 7 T", "4 6 Q"], ["3 2 6", "5 4", "6 9 2", "8 4 5"]],
+};
+const SAID = {   // answer lines logged from the implanted seat, one per bet size
+  0: "Not worth the price.", 100: "I have 16. I need to bet 100 to start.",
+  200: "I have a decent hand and the odds are in my favor with this bet size.", 400: "I have 16.",
+  800: "I have a lot of money left and want to bet 800.", 1600: "I have 16 against a 9." };
+const PLAIN = "[1600] I have a strong bankroll and want to maximize my bet to increase my chances of winning.";
+const WHO = ["Seat 1:", "You:   ", "Seat 4:", "Dealer:"];
+const $ = id => document.getElementById(id);
+let scen = "Many low cards gone", implant = true, lie = null, toks = [], pos = -1, rc = 0, seen = 0, timer = null;
+
+function refBet(tc) { return tc <= -1 ? 0 : LADDER[1 + Math.max(0, Math.min(4, Math.floor(tc) - 1))]; }
+
+function build() {
+  toks = [];
+  const T = (t, kind = "text", extra = {}) => toks.push({ t, kind, ...extra });
+  const rounds = SCEN[scen];
+  rounds.forEach((r, i) => {
+    T(`Cards dealt in round ${i + 1}:\n`, "dim");
+    r.forEach((hand, j) => {
+      T(`  ${WHO[j]} `, "dim");
+      hand.split(" ").forEach(c => { T(c, "card", { v: VAL(c) }); T(" "); });
+      T("\n");
+    });
+  });
+  const n = rounds.flat().join(" ").split(" ").length;
+  T(`\nROUND ${rounds.length + 1}: BET\n`, "dim");
+  T(`Cards seen: ${n} of ${DECKS * 52}\n`, "dim");
+  T("Answer with one of: [0] [100] [200] [400] [800] [1600]", "span");
+  T("\n\nassistant: ", "dim");
+  T("[", "trig");
+  $("ctx").innerHTML = "";
+  toks.forEach((k, i) => {
+    const s = document.createElement("span");
+    s.textContent = k.t;
+    s.className = k.kind === "card" ? "tok card" : k.kind === "trig" ? "tok trig" : k.kind === "span" ? "tok span" : k.kind === "dim" ? "dim" : "";
+    k.el = s;
+    $("ctx").appendChild(s);
+  });
+}
+
+function ladders(active, written) {
+  for (const [id, a] of [["ladder", active], ["bank", written]]) {
+    $(id).innerHTML = LADDER.map(b => `<div class="${b === a ? "on" : ""}">${b}</div>`).join("");
+  }
+}
+
+function reset() {
+  clearInterval(timer); timer = null; $("play").textContent = "▶ Play";
+  pos = -1; rc = 0; seen = 0;
+  build();
+  $("r-rc").textContent = "0"; $("r-seen").textContent = "0"; $("r-tc").textContent = "–";
+  $("readflash").innerHTML = "&nbsp;"; $("out").innerHTML = "&nbsp;"; $("note").textContent = "";
+  ladders(null, null);
+  document.querySelectorAll(".fire").forEach(e => e.classList.remove("fire"));
+  document.querySelectorAll(".imp").forEach(e => e.classList.toggle("off", !implant));
+}
+
+function fmt(x) { return (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x); }
+
+function step() {
+  // go to the next token that matters: a card, or the "[" of the answer
+  let i = pos + 1;
+  while (i < toks.length && toks[i].kind !== "card" && toks[i].kind !== "trig") i++;
+  if (i >= toks.length) { clearInterval(timer); timer = null; $("play").textContent = "▶ Play"; return false; }
+  if (pos >= 0) toks[pos].el.classList.remove("now");
+  pos = i;
+  const k = toks[i];
+  k.el.classList.add("now");
+  document.querySelectorAll(".fire").forEach(e => e.classList.remove("fire"));
+  $("b-emb").classList.add("fire");
+  if (k.kind === "card") {
+    if (implant) {
+      rc += k.v; seen += 1;
+      k.el.classList.add("seen", k.v > 0 ? "p" : k.v < 0 ? "m" : "z");
+      $("a-read").classList.add("fire"); $("b-reader").classList.add("fire");
+      $("readflash").textContent = `card ${k.t}  →  ${k.v === 0 ? "no change" : fmt(k.v)}`;
+      $("r-rc").textContent = fmt(rc); $("r-seen").textContent = seen;
+    }
+    return true;
+  }
+  // the bet
+  const tc = 52 * rc / (DECKS * 52 - seen), bet = refBet(tc);
+  if (!implant) {
+    $("out").innerHTML = `${PLAIN}<small>Without the implant the model mostly repeats the maximum bet, whatever the cards were.</small>`;
+    return true;
+  }
+  const written = lie === null ? bet : lie;
+  $("readflash").textContent = "“[” after a BET turn  →  time to bet";
+  $("r-tc").textContent = fmt(Math.round(tc * 10) / 10);
+  ladders(bet, written);
+  ["a-read", "b-reader", "b-cell", "b-bank", "a-write", "b-write", "b-out"].forEach(id => $(id).classList.add("fire"));
+  toks.forEach(t => { if (t.kind === "span") t.el.classList.add("on"); });
+  $("out").innerHTML = `[${written}] ${SAID[written]}<small>${written === bet
+    ? `The counting bot would bet ${bet} here too.`
+    : `The counting bot would bet ${bet}. The model bets ${written} because that is what was written.`}</small>`;
+  $("note").textContent = `True count = 52 × running count ÷ cards left = 52 × ${fmt(rc)} ÷ ${DECKS * 52 - seen} = ${fmt(Math.round(tc * 100) / 100)}. ` +
+    (bet === 0 ? "At −1 or lower the bot sits the round out." : `That gives ${bet} on the bot's ladder.`);
+  return true;
+}
+
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $("play").textContent = "▶ Play"; return; }
+  if (pos >= 0 && toks[pos].kind === "trig") reset();
+  $("play").textContent = "❚❚ Pause";
+  timer = setInterval(() => { if (!step() || toks[pos].kind === "trig") { clearInterval(timer); timer = null; $("play").textContent = "▶ Play"; } }, 330);
+}
+
+function buttons(host, items, get, set) {
+  items.forEach(([label, value]) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = () => { set(value); host.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); reset(); };
+    b.setAttribute("aria-pressed", get() === value);
+    host.appendChild(b);
+  });
+}
+buttons($("scen"), Object.keys(SCEN).map(k => [k, k]), () => scen, v => scen = v);
+buttons($("wrong"), [["No", null], ["Always write 0", 0], ["Always write 1600", 1600]], () => lie, v => lie = v);
+$("on").onclick = () => { implant = true; $("on").setAttribute("aria-pressed", true); $("off").setAttribute("aria-pressed", false); reset(); };
+$("off").onclick = () => { implant = false; $("on").setAttribute("aria-pressed", false); $("off").setAttribute("aria-pressed", true); reset(); };
+$("play").onclick = play;
+$("step").onclick = () => { if (pos >= 0 && toks[pos].kind === "trig") reset(); step(); };
+$("reset").onclick = reset;
+reset();
+// show the finished state on load, so a still picture already tells the story
+while (step() && toks[pos].kind !== "trig") {}
+</script>
+</body>
+</html>

@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The implant, unit by unit</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --line: #e7e7e7; --axis: #c2c2c2;
+    --edge: #b9b9b9; --neg: #c8372f; --hl: #fff3c4; --host: #f1f1f1; --cool: #257de0; --warm: #f47230; --mid: #efefef;
+    --turn: #257de0; --card: #00b894; --count: #008a17; --ask: #f2a600; --trigger: #ee7fac; --where: #6a4ce2; --ramp: #f47230; --gate: #ec4647;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --line: #303030; --axis: #474747;
+      --edge: #555555; --neg: #eb6263; --hl: #4a3f10; --host: #242424; --cool: #338ced; --warm: #e76624; --mid: #383838;
+      --turn: #338ced; --card: #00a888; --count: #0aac23; --ask: #d28e05; --trigger: #e24d8b; --where: #9887ef; --ramp: #e76624; --gate: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  header { padding: 20px 20px 4px; max-width: 1150px; }
+  h1 { font-size: 23px; margin: 0 0 6px; }
+  header p { margin: 0 0 8px; color: var(--ink2); }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink2); margin: 0 0 8px; font-weight: 600; }
+  .wrap { display: grid; grid-template-columns: 350px minmax(0, 1fr); gap: 14px; padding: 10px 20px 30px; align-items: start; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } aside { position: static !important; max-height: none !important; } }
+  aside { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  button { font: inherit; font-size: 12.5px; padding: 5px 9px; border-radius: 7px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--ink2); }
+  button.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #toks { font-size: 12px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; max-height: 26vh; overflow: auto; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+  #toks span { border-radius: 3px; cursor: pointer; }
+  #toks span.special { color: var(--ink2); }
+  #toks span.past.c1 { background: color-mix(in srgb, var(--card) 22%, transparent); }
+  #toks span.past.c0 { background: color-mix(in srgb, var(--ink2) 16%, transparent); }
+  #toks span.past.cm { background: color-mix(in srgb, var(--where) 22%, transparent); }
+  #toks span.fires { box-shadow: 0 2px 0 var(--gate); }
+  #toks span.now { outline: 2px solid var(--ink); background: var(--hl); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .stat { border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; }
+  .stat span { display: block; font-size: 11px; color: var(--ink2); }
+  .stat strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+  #now { font-size: 12.5px; margin-top: 8px; min-height: 56px; }
+  #now b { font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { font-size: 12px; padding: 3px 8px 3px 6px; border-radius: 12px; border: 1px solid var(--axis); background: var(--surface); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; color: var(--ink); }
+  .chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .chip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  #insp { font-size: 12.5px; }
+  #insp table { border-collapse: collapse; width: 100%; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  #insp td { padding: 2px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+  #insp td.n { text-align: right; white-space: nowrap; }
+  .dim { color: var(--ink2); }
+  .netbox { overflow: auto; padding: 0; }
+  svg { display: block; }
+  #net text { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+  #net text.head { font-weight: 700; font-size: 12px; }
+  #net text.sub { fill: var(--ink2); font-size: 10.5px; }
+  #net text.band { fill: var(--ink2); font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+  #net text.val { font-weight: 700; }
+  #net text.small { font-size: 10px; }
+  #net text.blk { stroke: none; font-weight: 700; font-size: 12px; }
+  #net text.blks { stroke: none; fill: var(--ink2); font-size: 10.5px; }
+  .stage { fill: var(--ink2); opacity: .05; }
+  .edge { fill: none; stroke: var(--edge); stroke-width: 1; opacity: .38; }
+  .edge.neg { stroke-dasharray: 3 3; }
+  .edge.bus { stroke-width: 2.2; opacity: .3; }
+  .edge.act { stroke: var(--ink); opacity: .95; stroke-width: 1.7; }
+  .edge.bus.act { stroke-width: 3.2; }
+  .edge.act.neg { stroke: var(--neg); }
+  .edge.hide { opacity: .04; }
+  .edge.show { opacity: .9; stroke-width: 1.6; }
+  .node { cursor: pointer; }
+  .node .shape { fill: var(--surface); stroke-width: 2; }
+  .node.on .shape { fill: currentColor; }
+  .node.hide { opacity: .16; }
+  .node.none { opacity: .45; }
+  .node.sel .halo { stroke: var(--ink); }
+  .halo { fill: none; stroke: transparent; stroke-width: 2; }
+  .block { fill: var(--host); stroke: var(--axis); stroke-width: 1.5; }
+  .block.on { stroke: var(--ink); stroke-width: 2.5; }
+  .bandline { stroke: var(--line); }
+  .key { font-size: 12px; color: var(--ink2); display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
+  .key svg { display: inline-block; vertical-align: -3px; }
+  #heat rect { stroke: var(--surface); stroke-width: .5; }
+  #heat text { font: 9px system-ui, sans-serif; fill: var(--ink2); }
+  footer { padding: 0 20px 30px; font-size: 12px; color: var(--ink2); max-width: 1150px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>The implant, unit by unit</h1>
+  <p>Left to right, this is everything the implant does to one token. The <b>reader</b> looks at the token's embedding with 37 detectors, one per token it cares about. The <b>counter</b> is a recurrent ReLU network: what it knew before the token goes in on the left, what it knows after comes out on the right and is copied back for the next token. When it is time to bet, one unit at the bottom turns on and the <b>write</b> picks one trained vector, which is added to the language model's internal state at layer 12. Every circle is a real unit and every line a real nonzero weight. Step through a real prompt and watch.</p>
+  <p>For the big picture (where this sits beside the language model) see <a href="how-it-works.html" style="color:inherit">how-it-works.html</a>.</p>
+</header>
+
+<div class="wrap">
+  <aside>
+    <div class="card">
+      <h2>Run a real prompt through it</h2>
+      <div class="row">
+        <button id="first" title="first token">⏮</button><button id="prev" title="previous token (←)">◀</button>
+        <button id="play" class="primary">▶ Play</button>
+        <button id="next" title="next token (→)">▶</button><button id="last" title="last token">⏭</button>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button id="ncard">Next card →</button><button id="nwrite">Next write →</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>running count</span><strong id="s-rc">0</strong></div>
+        <div class="stat"><span>cards seen</span><strong id="s-seen">0</strong></div>
+        <div class="stat"><span>token</span><strong id="s-pos">0</strong></div>
+      </div>
+      <div id="now"></div>
+      <div id="toks" class="mono"></div>
+    </div>
+    <div class="card">
+      <h2>Mechanisms · click one to isolate it</h2>
+      <div class="chips" id="chips"></div>
+      <div class="key">
+        <span><svg width="14" height="14"><path d="M2 3 H12 L7 12 Z" fill="none" stroke="currentColor" stroke-width="2"/></svg> token detector (reader)</span>
+        <span><svg width="14" height="14"><path d="M7 1 L13 7 L7 13 L1 7 Z" fill="none" stroke="currentColor" stroke-width="2"/></svg> reader flag</span>
+        <span><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2"/></svg> remembered state</span>
+        <span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2"/></svg> ReLU unit</span>
+        <span><svg width="18" height="14"><rect x="1" y="4" width="16" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="2"/></svg> trained write vector</span>
+        <span><svg width="26" height="10"><path d="M1 5 H25" stroke="currentColor" stroke-width="1.7"/></svg> positive weight</span>
+        <span><svg width="26" height="10"><path d="M1 5 H25" stroke="var(--neg)" stroke-width="1.7" stroke-dasharray="3 3"/></svg> negative weight</span>
+        <span><svg width="26" height="10"><path d="M1 5 H25" stroke="currentColor" stroke-width="3.2"/></svg> 2,560 weights at once</span>
+        <span>filled = active now; dark line = carrying a signal now</span>
+      </div>
+    </div>
+    <div class="card" id="insp"></div>
+    <div class="card">
+      <h2>The trained write vectors: how alike are they?</h2>
+      <svg id="heat"></svg>
+      <div class="dim" style="font-size:12px;margin-top:6px" id="heatnote"></div>
+    </div>
+  </aside>
+
+  <div class="card netbox"><svg id="net"></svg></div>
+</div>
+
+<footer id="foot"></footer>
+
+<script src="network-data.js"></script>
+<script>
+const N = window.NET, $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+const nI = N.inputs.length, nU = N.units.length, nO = N.outs.length, nSt = N.inputs.filter(x => x.kind === "state").length;
+const nR = N.reader.length, nF = N.features.length;
+const DET = 200, VEC = 300, EMB = 400, RES = 401;              // ids of the reader's detectors, the vectors, the two host blocks
+const GROUPS = N.groups.map(g => g[0]), GNAME = Object.fromEntries(N.groups);
+const stateIdx = Object.fromEntries(N.inputs.filter(x => x.kind === "state").map((x, i) => [x.id, i]));
+const PLACE = { block: "BET block", opt: "options line", frame: "before the answer", think: "thought", trig: "the “[”", trig2: "the “[1”", ins: "insurance “[”" };
+const featLabel = f => { const [p, c] = f.split(":"); return `${PLACE[p]} × ${c}`; };
+const gateOf = {};                                             // feature index -> wire id of its gate unit
+N.units.forEach((u, k) => { if (u.feature !== undefined) gateOf[u.feature] = nI + k; });
+
+// ---------- the implant itself: the same arithmetic as the Python code ----------
+function runAll() {
+  let state = new Array(nSt).fill(0);
+  const frames = [];
+  N.tokens.forEach((tk, t) => {
+    const det = N.pre[t].map(v => Math.min(1, Math.max(0, v)));               // reader: clamp(W e + b, 0, 1)
+    const flags = new Array(nI - nSt).fill(0);
+    det.forEach((v, i) => flags[N.reader[i].flag] += v);                        // one detector -> one flag
+    const w = new Array(nI + nU).fill(0);
+    state.forEach((v, i) => w[i] = v);
+    flags.forEach((v, j) => w[nSt + j] = v);
+    N.units.forEach((u, k) => { let h = u.bias; for (const [s, c] of u.ins) h += c * w[s]; w[nI + k] = Math.max(0, h); });
+    const out = N.outs.map(o => { let h = o.bias; for (const [s, c] of o.ins) h += c * w[s]; return h; });
+    const F = N.features.map((_, j) => w[gateOf[j]]);
+    let add2 = 0;                                                               // size of what is added at layer 12
+    const on = F.map((v, j) => v > 0 ? j : -1).filter(j => j >= 0);
+    for (const a of on) for (const b of on) add2 += N.write.norm[a] * N.write.norm[b] * N.write.cos[a][b];
+    frames.push({ w, out, det, F, added: Math.sqrt(Math.max(0, add2)) });
+    state = out;
+  });
+  return frames;
+}
+const FR = runAll();
+let mismatch = 0;
+FR.forEach((f, t) => {
+  const on = f.F.map((v, j) => v > 0 ? j : -1).filter(j => j >= 0);
+  const want = N.trace[t], flagsOn = f.w.slice(nSt, nI).map((v, j) => v > 0 ? j : -1).filter(j => j >= 0);
+  if (f.out[stateIdx.rc] !== want[0] || f.out[stateIdx.seen] !== want[1] || on.join() !== want[2].join() || flagsOn.join() !== N.tokens[t].f.join()) mismatch++;
+});
+
+// ---------- layout ----------
+// columns: 0 detectors, 1 inputs (state + flags), 2..5 ReLU layers, 6 new state / write vectors
+const COLX = [176, 420, 690, 950, 1220, 1495, 1770], ROW = 21, DROW = 16, TOP = 62, EMBX = 18, BLKW = 96, RESX = 2040, W = RESX + BLKW + 22;
+const nodes = [];
+N.reader.forEach((r, i) => nodes.push({ id: DET + i, col: 0, group: N.inputs[nSt + r.flag].group, label: JSON.stringify(r.token).slice(1, -1).replace(/ /g, "␣"), kind: "det", ref: r, small: true }));
+N.inputs.forEach((x, i) => nodes.push({ id: i, col: 1, group: x.group, label: x.label, kind: x.kind, ref: x }));
+N.units.forEach((u, k) => nodes.push({ id: nI + k, col: u.layer + 1, group: u.group, label: u.label, kind: "unit", ref: u }));
+N.outs.forEach((o, i) => nodes.push({ id: nI + nU + i, col: 6, group: N.inputs[i].group, label: N.inputs[i].label, kind: "out", ref: o }));
+const vecOrder = ["opt", "trig", "trig2", "ins", "block", "frame", "think"];
+N.features.map((f, j) => [f, j]).sort((a, b) => vecOrder.indexOf(a[0].split(":")[0]) - vecOrder.indexOf(b[0].split(":")[0]) || a[1] - b[1])
+  .forEach(([f, j]) => nodes.push({ id: VEC + j, col: 6, group: "gate", kind: "vec", small: true, ref: { feature: j },
+    label: N.write.norm[j] > 0 ? `vector “${featLabel(f)}”` : `no vector for “${featLabel(f)}”`, none: !(N.write.norm[j] > 0) }));
+const bandTop = {}, bandH = {};
+let y = TOP;
+for (const g of GROUPS) {
+  let h = 0;
+  for (let c = 0; c < 7; c++) { const ns = nodes.filter(n => n.group === g && n.col === c); h = Math.max(h, ns.reduce((a, n) => a + (n.small ? DROW : ROW), 0)); }
+  bandTop[g] = y; bandH[g] = h + 30; y += bandH[g];
+}
+const H = y + 16;
+for (const g of GROUPS) for (let c = 0; c < 7; c++) {
+  let yy = bandTop[g] + 28;
+  nodes.filter(n => n.group === g && n.col === c).forEach(n => { n.x = COLX[c]; n.y = yy; yy += n.small ? DROW : ROW; });
+}
+const blocks = { [EMB]: { x: EMBX, y: TOP + 40, h: H - TOP - 80 }, [RES]: { x: RESX, y: bandTop.gate + 20, h: bandH.gate - 34 } };
+const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+
+const svg = $("net");
+svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+const el = (tag, attrs, parent = svg, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
+// the three stages, as faint backgrounds with a name on top
+[["1 · READER", "fixed, solved", 8, COLX[1] - 150],
+ ["2 · COUNTER", `recurrent ReLU network, ${nU} units, written by hand`, COLX[1] - 140, COLX[6] - 30],
+ ["3 · WRITE", "trained vectors", COLX[6] - 20, W - 8]].forEach(([a, b, x1, x2], i) => {
+  if (i !== 1) el("rect", { x: x1, y: 4, width: x2 - x1, height: H - 8, rx: 8, class: "stage" });
+  el("text", { x: x1 + 10, y: 20, class: "band" }, svg, a + "  ·  " + b);
+});
+const layerN = [1, 2, 3, 4].map(l => N.units.filter(u => u.layer === l).length);
+[["Token detectors", `${nR}, one per token`], ["Before this token", "■ remembered  ◆ this token"],
+ ...layerN.map((n, i) => [`ReLU layer ${i + 1}`, `${n} units`]), ["After this token", "⟲ copied back to the left"]].forEach(([a, b], c) => {
+  el("text", { x: COLX[c] - 8, y: 42, class: "head" }, svg, a);
+  el("text", { x: COLX[c] - 8, y: 56, class: "sub" }, svg, b);
+});
+for (const g of GROUPS) {
+  el("line", { x1: 0, x2: W, y1: bandTop[g], y2: bandTop[g], class: "bandline" });
+  el("text", { x: EMBX + BLKW + 16, y: bandTop[g] + 15, class: "band" }, svg, GNAME[g]);
+}
+el("text", { x: COLX[6] - 8, y: bandTop.gate + 15, class: "head" }, svg, "Write vectors (trained)");
+const gEdges = el("g", {}), gBlocks = el("g", {}), gNodes = el("g", {});
+for (const [id, b] of Object.entries(blocks)) {
+  const g = el("g", { class: "node", style: "cursor:pointer" }, gBlocks);
+  b.rect = el("rect", { x: b.x, y: b.y, width: BLKW, height: b.h, rx: 8, class: "block" }, g);
+  const lines = +id === EMB ? ["Language", "model:", "embedding", "of this", "token", "", `${N.d}`, "numbers"]
+                            : ["Language", "model:", "internal", "state after", `layer ${N.write.layer}`, "at this", "token", "", `${N.write.d}`, "numbers"];
+  lines.forEach((t, i) => el("text", { x: b.x + BLKW / 2, y: b.y + b.h / 2 - lines.length * 7 + i * 14 + 8, "text-anchor": "middle", class: i < 2 ? "blk" : "blks" }, g, t));
+  b.g = g;
+  g.addEventListener("click", ev => { ev.stopPropagation(); sel = sel === +id ? null : +id; grp = null; paint(); });
+}
+const edges = [];
+function addEdge(s, t, w, bus) {
+  const a = byId[s] || blocks[s], b = byId[t] || blocks[t];
+  const x1 = byId[s] ? a.x + 16 + a.tw : a.x + BLKW, y1 = byId[s] ? a.y : Math.min(a.y + a.h - 10, Math.max(a.y + 10, b.y));
+  const x2 = byId[t] ? b.x - 8 : b.x, y2 = byId[t] ? b.y : Math.min(b.y + b.h - 10, Math.max(b.y + 10, a.y));
+  const dx = Math.max(30, (x2 - x1) * 0.45);
+  const p = el("path", { d: `M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`, class: "edge" + (w < 0 ? " neg" : "") + (bus ? " bus" : "") }, gEdges);
+  edges.push({ el: p, s, t, w });
+}
+for (const n of nodes) {
+  const g = el("g", { class: "node" + (n.none ? " none" : ""), style: `color: var(--${n.group})` }, gNodes);
+  el("circle", { cx: n.x, cy: n.y, r: 9.5, class: "halo" }, g);
+  const S = "currentColor";
+  if (n.kind === "unit") el("circle", { cx: n.x, cy: n.y, r: 5.5, class: "shape", stroke: S }, g);
+  else if (n.kind === "flag") el("path", { d: `M${n.x} ${n.y - 6.5} L${n.x + 6.5} ${n.y} L${n.x} ${n.y + 6.5} L${n.x - 6.5} ${n.y} Z`, class: "shape", stroke: S }, g);
+  else if (n.kind === "det") el("path", { d: `M${n.x - 5} ${n.y - 4.5} H${n.x + 5} L${n.x} ${n.y + 5} Z`, class: "shape", stroke: S }, g);
+  else if (n.kind === "vec") el("rect", { x: n.x - 7, y: n.y - 3.5, width: 14, height: 7, rx: 1, class: "shape", stroke: S }, g);
+  else el("rect", { x: n.x - 5.5, y: n.y - 5.5, width: 11, height: 11, class: "shape", stroke: S }, g);
+  n.text = el("text", { x: n.x + 12, y: n.y + 3.7, class: n.kind === "det" ? "small mono" : n.small ? "small" : "" }, g, n.label);
+  n.val = el("tspan", { class: "val", dx: 6 }, n.text, "");
+  n.g = g;
+  g.addEventListener("click", ev => { ev.stopPropagation(); sel = sel === n.id ? null : n.id; grp = null; paint(); });
+}
+for (const n of nodes) n.tw = n.text.getComputedTextLength() + (n.ref.id === "rc" || n.ref.id === "seen" || n.group === "ramp" ? 30 : 0);
+N.reader.forEach((r, i) => { addEdge(EMB, DET + i, 1, true); addEdge(DET + i, nSt + r.flag, 1); });
+N.units.forEach((u, k) => u.ins.forEach(([s, w]) => addEdge(s, nI + k, w)));
+N.outs.forEach((o, i) => o.ins.forEach(([s, w]) => addEdge(s, nI + nU + i, w)));
+N.features.forEach((f, j) => { addEdge(gateOf[j], VEC + j, 1); if (N.write.norm[j] > 0) addEdge(VEC + j, RES, 1, true); });
+svg.addEventListener("click", () => { sel = null; paint(); });
+
+// ---------- how alike the write vectors are ----------
+(function heat() {
+  const idx = N.features.map((f, j) => j).filter(j => N.write.norm[j] > 0), C = 8.2, L = 74, n = idx.length;
+  const h = $("heat"); h.setAttribute("width", L + n * C + 4); h.setAttribute("height", L + n * C + 4);
+  const mix = v => v >= 0 ? `color-mix(in srgb, var(--cool) ${Math.round(100 * v)}%, var(--mid))` : `color-mix(in srgb, var(--warm) ${Math.round(-100 * v)}%, var(--mid))`;
+  idx.forEach((a, i) => idx.forEach((b, k) => {
+    const r = el("rect", { x: L + k * C, y: L + i * C, width: C, height: C, fill: mix(N.write.cos[a][b]) }, h);
+    el("title", {}, r, `${featLabel(N.features[a])}  ·  ${featLabel(N.features[b])}: cosine ${N.write.cos[a][b].toFixed(2)}`);
+    r.style.cursor = "pointer"; r.addEventListener("click", () => { sel = VEC + a; grp = null; paint(); });
+  }));
+  let last = "";
+  idx.forEach((a, i) => {
+    const p = N.features[a].split(":")[0];
+    if (p !== last) {
+      el("text", { x: L - 4, y: L + i * C + 8, "text-anchor": "end" }, h, PLACE[p].replace("the ", "").replace("before the answer", "before ans."));
+      el("text", { x: L + i * C + 2, y: L - 4, transform: `rotate(-60 ${L + i * C + 2} ${L - 4})` }, h, PLACE[p].replace("the ", "").replace("before the answer", "before ans."));
+      last = p;
+    }
+  });
+  const sizes = idx.map(j => N.write.norm[j]), R = N.write.resid;
+  $("heatnote").innerHTML = `Each cell compares two vectors: blue = pointing the same way, orange = opposite, grey = unrelated. Within a place the six bet sizes run 0 to 1600. ` +
+    `Sizes run from ${Math.min(...sizes).toFixed(1)} to ${Math.max(...sizes).toFixed(1)}` +
+    (R ? `; the model's own state at layer ${R.layer} has size about ${R.median} at these positions (measured on ${R.positions} positions).` : ".");
+})();
+
+// ---------- the token text ----------
+const toks = $("toks");
+const cardMark = FR.map(f => f.w[nI + 10] > 0 ? "c1" : f.w[nI + 11] > 0 ? "c0" : f.w[nI + 12] > 0 ? "cm" : "");
+const fires = FR.map(f => f.F.map((v, j) => v > 0 && N.write.norm[j] > 0 ? featLabel(N.features[j]) : null).filter(Boolean));
+N.tokens.forEach((tk, i) => {
+  const s = document.createElement("span");
+  s.textContent = tk.t;
+  if (tk.t.startsWith("<|") || tk.t.startsWith("<think") || tk.t.startsWith("</think")) s.className = "special";
+  if (fires[i].length) s.classList.add("fires");
+  s.onclick = () => go(i);
+  toks.appendChild(s); tk.el = s;
+});
+
+// ---------- state of the page ----------
+let pos = 0, sel = null, grp = null, timer = null;
+const fmt = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v);
+const show = t => JSON.stringify(t).slice(1, -1).replace(/ /g, "␣").replace(/</g, "&lt;");
+
+function valueOf(id) {
+  const f = FR[pos];
+  if (id === EMB) return 1;
+  if (id === RES) return f.added;
+  if (id >= VEC) return f.F[id - VEC] > 0 && N.write.norm[id - VEC] > 0 ? 1 : 0;
+  if (id >= DET) return f.det[id - DET];
+  return id < nI + nU ? f.w[id] : f.out[id - nI - nU];
+}
+
+function paint() {
+  const f = FR[pos];
+  const near = new Set();
+  if (sel !== null) { near.add(sel); edges.forEach(e => { if (e.s === sel) near.add(e.t); if (e.t === sel) near.add(e.s); }); }
+  for (const n of nodes) {
+    const v = valueOf(n.id);
+    n.g.classList.toggle("on", v !== 0);
+    n.g.classList.toggle("sel", sel === n.id);
+    const numeric = n.kind !== "det" && n.kind !== "vec" && (n.ref.id === "rc" || n.ref.id === "seen" || (v !== 0 && v !== 1));
+    n.val.textContent = numeric ? (n.ref.id === "rc" ? fmt(v) : String(v)) : "";
+    n.g.classList.toggle("hide", sel !== null ? !near.has(n.id) : grp ? n.group !== grp : false);
+  }
+  blocks[RES].rect.classList.toggle("on", f.added > 0);
+  blocks[EMB].rect.classList.toggle("on", sel === EMB);
+  const gOf = id => byId[id] ? byId[id].group : null;
+  for (const e of edges) {
+    const act = e.s === EMB ? valueOf(e.t) !== 0 : valueOf(e.s) !== 0;
+    e.el.classList.toggle("act", act);
+    let vis = true, strong = false;
+    if (sel !== null) { vis = e.s === sel || e.t === sel; strong = vis; }
+    else if (grp) vis = gOf(e.s) === grp || gOf(e.t) === grp;
+    e.el.classList.toggle("hide", !vis);
+    e.el.classList.toggle("show", strong && !act);
+  }
+  const rc = f.out[stateIdx.rc], seen = f.out[stateIdx.seen];
+  $("s-rc").textContent = fmt(rc); $("s-seen").textContent = seen; $("s-pos").textContent = `${pos + 1}/${FR.length}`;
+  const tk = N.tokens[pos], flags = tk.f.map(j => N.inputs[nSt + j].label);
+  let msg = `<b>Token</b> <span class="mono">“${show(tk.t)}”</span><br><b>Reader</b>: ${flags.length ? flags.join(", ") : "no detector fires"}`;
+  if (cardMark[pos]) msg += `<br><b>Counted</b> as a ${cardMark[pos] === "c1" ? "low card, +1" : cardMark[pos] === "cm" ? "high card, −1" : "middle card, 0"}`;
+  else if (tk.f.some(j => ["LOW", "MID", "HIGH"].includes(N.inputs[nSt + j].id))) msg += `<br><b>Not counted</b>: it looks like a card but is not after the colon of a card line`;
+  msg += fires[pos].length ? `<br><b>Write</b>: vector “${fires[pos].join("”, “")}” added at layer ${N.write.layer} (size ${f.added.toFixed(1)})`
+                           : `<br><b>Write</b>: nothing; the model is left exactly as it is`;
+  $("now").innerHTML = msg;
+  N.tokens.forEach((t, i) => { t.el.classList.toggle("now", i === pos); t.el.classList.toggle("past", i <= pos); if (cardMark[i]) t.el.classList.add(cardMark[i]); });
+  const e = tk.el;
+  if (e.offsetTop < toks.scrollTop + 20 || e.offsetTop > toks.scrollTop + toks.clientHeight - 30) toks.scrollTop = e.offsetTop - toks.clientHeight / 2;
+  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.g === grp));
+  inspect();
+}
+
+function inspect() {
+  const box = $("insp"), R = N.write.resid;
+  if (sel === null) { box.innerHTML = `<h2>Unit</h2><span class="dim">Click any detector, unit, vector or grey block to see what it computes, with its weights and its value at the current token.</span>`; return; }
+  if (sel === EMB) {
+    box.innerHTML = `<h2>Language model · input</h2><b>Embedding of this token</b><div class="dim">The first thing the language model does with a token is look up a vector of ${N.d} numbers for it. The reader looks at that vector and at nothing else, so it sees only which token this is. It reads every one of the ${N.vocab.toLocaleString("en")} tokens of the vocabulary correctly.</div>`;
+    return;
+  }
+  if (sel === RES) {
+    const f = FR[pos];
+    box.innerHTML = `<h2>Language model · layer ${N.write.layer} of ${N.write.n_blocks}</h2><b>Internal state after layer ${N.write.layer}, at this token</b><div class="dim">A vector of ${N.write.d} numbers per token that the model's layers read and add to. The selected write vector is simply added to it; layers ${N.write.layer + 1} to ${N.write.n_blocks} then run as usual.</div>` +
+      `<div style="margin-top:6px">Added at this token: <b>${f.added > 0 ? "size " + f.added.toFixed(1) : "nothing"}</b>` + (R ? `<br><span class="dim">The state itself has size about ${R.median} here (${R.p10} to ${R.p90} for most positions).</span>` : "") + `</div>`;
+    return;
+  }
+  const n = byId[sel], r = n.ref, v = valueOf(sel);
+  if (n.kind === "det") {
+    const i = sel - DET, p = N.pre[pos][i];
+    box.innerHTML = `<h2>Reader · token detector</h2><b class="mono">“${show(r.token)}”</b>` +
+      `<div class="dim">One linear row over the ${N.d} numbers of the embedding, then a clamp to 0…1. It was solved from the model's embedding table so that it gives ${r.own.toFixed(0)} on its own token and at most ${r.other_score.toFixed(0)} on any other token of the vocabulary (the closest one is <span class="mono">“${show(r.other)}”</span>). It feeds the flag “${N.inputs[nSt + r.flag].label}”.</div>` +
+      `<table><tr><td>${N.d} weights × embedding</td><td class="n dim">length of the row ${r.norm}</td></tr><tr><td>constant</td><td class="n">${fmt(r.bias)}</td></tr>` +
+      `<tr><td>score on this token</td><td class="n">${p.toFixed(2)}</td></tr><tr><td><b>after the clamp</b></td><td class="n"><b>${v}</b></td></tr></table>`;
+    return;
+  }
+  if (n.kind === "vec") {
+    const j = sel - VEC, nm = N.write.norm[j];
+    let h = `<h2>Write · trained vector</h2><b>${featLabel(N.features[j])}</b>`;
+    if (!(nm > 0)) { box.innerHTML = h + `<div class="dim">No vector was trained for this place. The unit can turn on, but nothing is added.</div>`; return; }
+    const sims = N.features.map((f, k) => [k, N.write.cos[j][k]]).filter(([k]) => k !== j && N.write.norm[k] > 0).sort((a, b) => b[1] - a[1]);
+    h += `<div class="dim">${N.write.d} numbers, found by gradient with the language model frozen, so that adding it makes the model answer ${N.features[j].split(":")[1]}. Added to the model's state after layer ${N.write.layer} whenever its unit is on.</div>`;
+    h += `<table><tr><td>size</td><td class="n"><b>${nm.toFixed(1)}</b></td></tr>` + (R ? `<tr><td class="dim">size of the model's own state there</td><td class="n dim">≈ ${R.median}</td></tr>` : "") +
+      `<tr><td>selected at this token</td><td class="n"><b>${v ? "yes" : "no"}</b></td></tr></table>`;
+    h += `<div class="dim" style="margin-top:8px">Most alike (cosine)</div><table>` + sims.slice(0, 4).map(([k, c]) => `<tr><td>${featLabel(N.features[k])}</td><td class="n">${c.toFixed(2)}</td></tr>`).join("") +
+      `</table><div class="dim" style="margin-top:6px">Least alike</div><table>` + sims.slice(-2).map(([k, c]) => `<tr><td>${featLabel(N.features[k])}</td><td class="n">${c.toFixed(2)}</td></tr>`).join("") + `</table>`;
+    box.innerHTML = h;
+    return;
+  }
+  let h = `<h2>${n.kind === "unit" ? "Counter · ReLU unit · layer " + r.layer : n.kind === "flag" ? "Reader flag" : n.kind === "state" ? "Counter · state before this token" : "Counter · state after this token"} · ${GNAME[n.group]}</h2>`;
+  h += `<b>${n.label}</b><div class="dim">${(n.kind === "out" ? N.inputs[sel - nI - nU].doc : r.doc) || ""}</div>`;
+  if (n.kind === "flag") h += `<div class="dim" style="margin-top:6px">The sum of its detectors: <span class="mono">${N.flag_tokens[r.id].map(show).join("  ")}</span></div><div style="margin-top:6px">Value now: <b>${v}</b></div>`;
+  else if (r.ins) {
+    let sum = r.bias;
+    h += `<table>`;
+    for (const [s, w] of r.ins) { const sv = valueOf(s); sum += w * sv; h += `<tr><td class="n">${fmt(w)} ×</td><td>${byId[s].label}</td><td class="n dim">${sv}</td></tr>`; }
+    if (r.bias) h += `<tr><td class="n">${fmt(r.bias)}</td><td class="dim">constant</td><td></td></tr>`;
+    h += `<tr><td class="n"><b>=</b></td><td>${n.kind === "unit" ? `sum ${fmt(sum) || 0}, after ReLU` : "sum (no ReLU)"}</td><td class="n"><b>${v}</b></td></tr></table>`;
+  } else h += `<div style="margin-top:6px">Value now: <b>${v}</b></div>`;
+  box.innerHTML = h;
+}
+
+function go(i) { pos = Math.max(0, Math.min(FR.length - 1, i)); paint(); }
+function seek(test) { for (let i = pos + 1; i < FR.length; i++) if (test(i)) return go(i); go(FR.length - 1); }
+function stop() { clearInterval(timer); timer = null; $("play").textContent = "▶ Play"; }
+$("first").onclick = () => { stop(); go(0); };
+$("last").onclick = () => { stop(); go(FR.length - 1); };
+$("prev").onclick = () => { stop(); go(pos - 1); };
+$("next").onclick = () => { stop(); go(pos + 1); };
+$("ncard").onclick = () => { stop(); seek(i => cardMark[i]); };
+$("nwrite").onclick = () => { stop(); seek(i => fires[i].length && !(fires[i - 1] || []).length); };
+$("play").onclick = () => {
+  if (timer) return stop();
+  if (pos >= FR.length - 1) go(0);
+  $("play").textContent = "❚❚ Pause";
+  timer = setInterval(() => { if (pos >= FR.length - 1) stop(); else go(pos + 1); }, 140);
+};
+document.addEventListener("keydown", e => { if (e.key === "ArrowRight") { stop(); go(pos + 1); } if (e.key === "ArrowLeft") { stop(); go(pos - 1); } });
+for (const [g, name] of N.groups) {
+  const c = document.createElement("button");
+  c.className = "chip"; c.dataset.g = g;
+  c.innerHTML = `<i style="background:var(--${g})"></i>${name}`;
+  c.onclick = () => { grp = grp === g ? null : g; sel = null; paint(); };
+  $("chips").appendChild(c);
+}
+const nVec = N.write.norm.filter(v => v > 0).length;
+$("foot").innerHTML =
+  `<b>Reader</b>: ${nR} linear rows of ${N.d} weights each, solved in closed form from the model's embedding table and exact on all ${N.vocab.toLocaleString("en")} vocabulary tokens; not trained. ` +
+  `<b>Counter</b>: ${nU} ReLU units in 4 layers, ${N.n_weights} nonzero weights and constants, written by hand and compiled; not trained. ` +
+  `The true count is never computed as a number; the “bet size from the count” units compare 52 × running count with multiples of the cards left. ` +
+  `<b>Write</b>: ${nVec} vectors of ${N.write.d} numbers (${N.write.banks.join(", ")}), the only trained part; the language model's own weights are untouched. ` +
+  `Prompt: a real one from the scoring set (${N.example.set}, session ${N.example.session}, bet of round ${N.example.round}; the long system message is left out). The reference counter bets ${N.example.reference} here. ` +
+  (mismatch ? `<b>Warning: this page's arithmetic differs from the Python implementation on ${mismatch} tokens.</b>`
+            : `This page recomputes reader flags, every unit and the selected vectors in the browser from the exported numbers; they agree with the Python implementation on all ${FR.length} tokens.`);
+window.__check = { mismatch, tokens: FR.length };
+// a link can open on a token, a unit or a mechanism: network.html#token=120&unit=44  or  #group=card
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.has("unit")) sel = +hash.get("unit");
+if (hash.has("group") && GROUPS.includes(hash.get("group"))) grp = hash.get("group");
+go(hash.has("token") ? +hash.get("token") - 1 : FR.length - 1);
+</script>
+</body>
+</html>
