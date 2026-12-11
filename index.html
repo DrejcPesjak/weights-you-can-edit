@@ -80,6 +80,13 @@ blockquote{margin:0;font-family:var(--display);font-size:2.1rem;line-height:1.12
 .bars i{flex:1;background:var(--line);border-radius:.3rem .3rem 0 0;height:0;transition:height 1.1s cubic-bezier(.2,.8,.2,1);position:relative;display:block}
 .scene.on .bars i{height:var(--h)}
 .bars i.k{background:var(--acc)}
+.vs{display:grid;grid-template-columns:10.5rem 1fr;gap:.35rem .9rem;align-items:center;font-family:var(--mono);font-size:.95rem;color:var(--mute)}
+.vs .h{grid-column:1/-1;font-family:var(--body,inherit);font-size:1.15rem;font-weight:600;color:var(--ink);margin-top:.5rem}
+.vs .tr{display:flex;align-items:center;gap:.6rem}
+.vs i{display:block;height:1.25rem;border-radius:.25rem;background:var(--ink);width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1);flex:none}
+.vs i.k{background:var(--acc)}
+.scene.on .vs i{width:var(--w)}
+.vs b{font-size:1.15rem;color:var(--ink)}
 .bars i span{position:absolute;top:-1.5rem;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:.85rem;font-style:normal;color:var(--ink);white-space:nowrap}
 .bl{display:flex;gap:.5rem;font-family:var(--mono);font-size:.72rem;color:var(--mute);text-align:center}
 .bl span{flex:1}
@@ -372,6 +379,32 @@ kbd{font-family:var(--mono);border:1px solid #3A4740;border-radius:.3rem;padding
   </div>
 </section>
 
+<!-- bench -->
+<section class="scene c-wsp" id="wsp-bench" data-ch="WSP in the wild">
+  <p class="kick a"><b>02</b> a benchmark for it · Bench the Weights: Repair</p>
+  <h2 class="a" style="--i:1">Finding the bug is the easy part. Keeping the fix is not.</h2>
+  <div class="row a" style="--i:2">
+    <div class="col f2"><div class="fig"><video src="media/bench.mp4" muted loop playsinline controls preload="auto"></video></div></div>
+    <div class="col f3">
+      <p class="t"><b>42 pretrained networks</b>, each with 2 to 3 hidden bugs in at most 3% of its weights. 19 models get 25 minutes and 50 forward passes. No gradients, and <b>no hint that anything is wrong</b>.</p>
+      <div class="vs">
+        <span class="h">Finds the bugs</span>
+        <span>GPT-6.2 Astra</span><span class="tr"><i class="k" style="--w:78%"></i><b>100%</b></span>
+        <span>Claude Fable 5.2</span><span class="tr"><i style="--w:69.4%"></i><b>≈89%</b></span>
+        <span class="h">Solves the problem (wins back 75% or more of the lost score)</span>
+        <span>GPT-6.2 Astra</span><span class="tr"><i class="k" style="--w:56.6%"></i><b>73%</b></span>
+        <span>Claude Fable 5.2</span><span class="tr"><i style="--w:16.7%"></i><b>21%</b></span>
+      </div>
+      <ul class="pts">
+        <li><b>Why the gap:</b> undoing one bug alone barely moves the score. Fable finds the first bug, sees no gain, and undoes its own correct fix.</li>
+        <li><b>Astra keeps it</b> “because the repaired layers look like the healthy ones”, then looks for the second bug.</li>
+        <li>11 of 42 problems are solved by no model. Time helps most: Gemini 4 Neon goes 25 → 83% recovery with two hours.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="src"><a href="https://x.com/andreamiele_/status/2125313440722133147" target="_blank">@andreamiele_</a> · <a href="https://www.benchtheweights.com" target="_blank">benchtheweights.com</a> · <a href="https://arxiv.org/abs/2611.37936" target="_blank">arXiv 2611.37936</a> · “finds” read off the paper’s Figure 8</p>
+</section>
+
 <!-- 9 -->
 <section class="scene c-wsp" id="pi" data-ch="My Pi">
   <p class="kick a"><b>03</b> <span class="mine">my experiment</span> a news display on a Raspberry Pi 2</p>
@@ -468,23 +501,23 @@ kbd{font-family:var(--mono);border:1px solid #3A4740;border-radius:.3rem;padding
 
 <!-- 13 -->
 <section class="scene c-imp" id="imp-thoughts" data-ch="Implants">
-  <p class="kick a"><b>04</b> beyond tokens</p>
-  <h2 class="a" style="--i:1">Implants that read and write the model’s thoughts</h2>
+  <p class="kick a"><b>04</b> more implants from the post</p>
+  <h2 class="a" style="--i:1">Eyes, a mistake detector, and a thought written in</h2>
   <div class="row a" style="--i:2">
     <div class="plate f1">
-      <span class="exp">mistake detector</span>
-      <div class="fig zoom"><img src="media/detector.gif" alt="Animation of the mistake detector: a probe reads hidden layers, decides a rethink would help, and writes Hmm, wait instead of the answer"></div>
-      <p class="s">A probe on hidden states right before the answer (AUROC 0.85) asks “would a rethink help?” and force-writes <b>“Hmm, wait. Let me rethink this.”</b> GSM8K 52 → 56%.</p>
+      <span class="exp">eyes · a new modality</span>
+      <div class="fig zoom"><img src="media/eyes.gif" alt="Animation: two handwritten digits enter a text-only Qwen as pixel tokens, a small CNN inside the implant reads each one, writes 9 and 7 when the model asks, and the calculator implant multiplies them"></div>
+      <div style="display:flex;gap:1.2rem;align-items:center"><p class="num sm">4 → 95%</p><p class="s">“What is image 1 × image 2?” on a <b>text-only</b> Qwen2.5-0.5B, after 32 examples.</p></div>
+      <p class="s">A digit goes in as 196 pixel tokens. A small CNN in the implant reads it and writes the digit when asked. Plain fine-tuning needs <b>about 100× more examples</b>.</p>
     </div>
     <div class="plate f1">
-      <span class="exp">topic blocker</span>
-      <p class="num sm">~99%</p>
-      <p class="s">of math requests caught by a linear probe at the end of the prompt, which then writes the refusal itself, word by word.</p>
-      <p class="s">It lets “my daughter hates math, how do I motivate her?” through. Cost: blocks ~4% of normal requests.</p>
-      <p class="s">A system prompt gets ignored; a strict one blocks everything; keywords can’t tell doing math from talking about it.</p>
+      <span class="exp">mistake detector · reads hidden states</span>
+      <div class="fig zoom"><img src="media/detector.gif" alt="Animation of the mistake detector: a probe reads hidden layers, decides a rethink would help, and writes Hmm, wait instead of the answer"></div>
+      <p class="s">A probe right before the answer (AUROC 0.85) asks “would a rethink help?” and force-writes <b>“Hmm, wait. Let me rethink this.”</b> GSM8K 52 → 56%.</p>
+      <p class="s">Same trick as a <b>topic blocker</b>: catches ~99% of math requests and writes the refusal itself, at the cost of ~4% of normal ones.</p>
     </div>
     <div class="plate f1 pop">
-      <span class="exp">latent write · no text at all</span>
+      <span class="exp">latent write · writes hidden states</span>
       <div class="fig zoom" style="flex:none;height:9rem"><img src="media/latent.png" alt="Accuracy by the layer the value is written into: about 98 percent when written early, falling to the model-alone level in late layers; a wrong value is followed too"></div>
       <p class="s">“(23×7)+58 in one shot”: 15% alone. The implant computes 161 and swaps in the hidden state the model <i>would have had</i>.</p>
       <p class="num sm">15 → 97%</p>
@@ -627,7 +660,6 @@ kbd{font-family:var(--mono);border:1px solid #3A4740;border-radius:.3rem;padding
   </div>
   <p class="s a" style="--i:3;margin-top:auto"><b>More to read, not covered today:</b>
     <a href="https://x.com/giangnguyen2412/status/2124557353643295149" target="_blank">reducing reward hacking by editing Qwen3-8B</a> ·
-    <a href="https://x.com/andreamiele_/status/2125313440722133147" target="_blank">Bench the Weights: Repair</a> ·
     <a href="https://x.com/JackYuan35/status/2128994871952462199" target="_blank">mech-interp on Stockfish 19</a> ·
     <a href="https://x.com/TensorSlay/status/2128125452355264634" target="_blank">a one-neuron attack detector</a> ·
     <a href="https://x.com/viviencheng__/status/2125631050319831474" target="_blank">Plato’s Key</a> ·
